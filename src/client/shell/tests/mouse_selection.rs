@@ -320,6 +320,63 @@ fn pane_split_drag_uses_projected_handle_and_stable_tab_path() {
 }
 
 #[test]
+fn pane_header_drag_docks_above_target_on_release() {
+    let mut state = ClientShellState::new(ClientShellConfig::from_config(&Config::default()));
+    state.set_snapshot(Box::new(snapshot()));
+    let mut projected = surface();
+    projected.panes[0].rect = SurfaceRect {
+        x: 0,
+        y: 0,
+        width: 38,
+        height: 19,
+    };
+    projected.panes[0].inner_rect = SurfaceRect {
+        x: 1,
+        y: 1,
+        width: 36,
+        height: 17,
+    };
+    let mut second = projected.panes[0].clone();
+    second.pane_id = "pane_2".into();
+    second.rect.x += 38;
+    second.inner_rect.x += 38;
+    projected.panes.push(second);
+    state.set_pane_surface(projected);
+    let frame = state.compose(106, 20).expect("two panes");
+    assert!(frame_rows(&frame).iter().any(|row| row.contains('⠿')));
+    let handle = state.hits.panes[0].drag_handle().expect("pane header");
+    let target = state.hits.panes[1].inner_rect;
+    let event = |kind, column, row| {
+        RawInputEvent::Mouse(crossterm::event::MouseEvent {
+            kind,
+            column,
+            row,
+            modifiers: KeyModifiers::empty(),
+        })
+    };
+    let (x, y) = (target.x + target.width / 2, target.y);
+    let drag = state.handle_raw_events(vec![
+        event(
+            MouseEventKind::Down(MouseButton::Left),
+            handle.x + 1,
+            handle.y,
+        ),
+        event(MouseEventKind::Drag(MouseButton::Left), x, y),
+    ]);
+    assert!(drag.actions.is_empty());
+    let release = state.handle_raw_events(vec![event(MouseEventKind::Up(MouseButton::Left), x, y)]);
+    let [ClientShellAction::Endpoint { request, .. }] = &release.actions[..] else {
+        panic!("expected one layout placement request");
+    };
+    assert!(matches!(
+        &request.method,
+        crate::api::schema::Method::LayoutPlacePane(params)
+            if params.pane_id == "pane_1" && params.target_pane_id == "pane_2"
+            && params.direction == crate::api::schema::PaneDirection::Up
+    ));
+}
+
+#[test]
 fn disabled_mouse_chrome_keeps_tab_wheel_but_removes_split_drag_hits() {
     let mut config = Config::default();
     config.ui.mouse_capture = false;

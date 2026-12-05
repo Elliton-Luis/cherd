@@ -16,6 +16,48 @@ const MAX_LAYOUT_PANES: usize = 24;
 const MAX_LAYOUT_DEPTH: usize = 16;
 
 impl App {
+    pub(super) fn handle_layout_place_pane(
+        &mut self,
+        id: String,
+        params: crate::api::schema::LayoutPlacePaneParams,
+    ) -> String {
+        use crate::api::schema::PaneDirection;
+
+        let Some((ws, tab)) = self.parse_tab_id(&params.tab_id) else {
+            return encode_error(id, "tab_not_found", "tab not found");
+        };
+        let Some((source_ws, source)) = self.parse_pane_id(&params.pane_id) else {
+            return encode_error(id, "pane_not_found", "source pane not found");
+        };
+        let Some((target_ws, target)) = self.parse_pane_id(&params.target_pane_id) else {
+            return encode_error(id, "pane_not_found", "target pane not found");
+        };
+        let (axis, before) = match params.direction {
+            PaneDirection::Left => (Direction::Horizontal, true),
+            PaneDirection::Right => (Direction::Horizontal, false),
+            PaneDirection::Up => (Direction::Vertical, true),
+            PaneDirection::Down => (Direction::Vertical, false),
+        };
+        let tile = &mut self.state.workspaces[ws].tabs[tab];
+        if source_ws != ws
+            || target_ws != ws
+            || tile.zoomed
+            || !tile.layout.place_pane(source, target, axis, before)
+        {
+            return encode_error(
+                id,
+                "invalid_placement",
+                "expected two different panes in the same unzoomed tab",
+            );
+        }
+        self.schedule_session_save();
+        self.emit_layout_updated_event(ws, tab);
+        let Some(layout) = self.pane_layout_snapshot(ws, tab) else {
+            return encode_error(id, "pane_layout_unavailable", "pane layout unavailable");
+        };
+        encode_success(id, ResponseResult::PaneLayout { layout })
+    }
+
     pub(super) fn handle_layout_export(
         &mut self,
         id: String,
@@ -36,7 +78,7 @@ impl App {
             Some(tab_id) => match self.parse_tab_id(tab_id) {
                 Some(target) => Some(target),
                 None => {
-                    return encode_error(id, "tab_not_found", format!("tab {tab_id} not found"))
+                    return encode_error(id, "tab_not_found", format!("tab {tab_id} not found"));
                 }
             },
             None => None,

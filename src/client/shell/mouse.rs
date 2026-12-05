@@ -5,6 +5,47 @@ const SELECTION_AUTOSCROLL_INTERVAL: std::time::Duration = std::time::Duration::
 const SELECTION_REPAINT_INTERVAL: std::time::Duration = std::time::Duration::from_millis(16);
 
 impl ClientShellState {
+    pub(super) fn pane_placement_enabled(&self) -> bool {
+        self.config.mouse_capture
+            && self.hits.panes.len() > 1
+            && self
+                .endpoints
+                .iter()
+                .find(|e| e.endpoint_id == self.active_endpoint_id)
+                .and_then(|e| e.methods.as_ref())
+                .is_none_or(|methods| methods.contains("layout.place_pane"))
+    }
+
+    fn pane_placement_at(
+        &self,
+        source: &str,
+        point: (u16, u16),
+    ) -> Option<(String, crate::api::schema::PaneDirection)> {
+        use crate::api::schema::PaneDirection::*;
+        if !self.pane_placement_enabled() {
+            return None;
+        }
+        let hit = self
+            .hits
+            .panes
+            .iter()
+            .find(|hit| hit.pane_id != source && super::contains(hit.inner_rect, point))?;
+        let rect = hit.inner_rect;
+        let x = u32::from(point.0 - rect.x) * 2 + 1;
+        let y = u32::from(point.1 - rect.y) * 2 + 1;
+        let w = u32::from(rect.width);
+        let h = u32::from(rect.height);
+        let (_, direction) = [
+            (u64::from(x) * u64::from(h), Left),
+            (u64::from(2 * w - x) * u64::from(h), Right),
+            (u64::from(y) * u64::from(w), Up),
+            (u64::from(2 * h - y) * u64::from(w), Down),
+        ]
+        .into_iter()
+        .min_by_key(|(distance, _)| *distance)?;
+        Some((hit.pane_id.clone(), direction))
+    }
+
     fn set_sidebar_width_from_column(&mut self, column: u16, outcome: &mut ClientShellInput) {
         let (min, max) = crate::config::validated_sidebar_bounds(
             self.config.sidebar_min_width,
@@ -1143,6 +1184,17 @@ impl ClientShellState {
                     }
                     return;
                 }
+                Some(ClientChromeDrag::PanePlace { pane_id, .. }) => {
+                    let target = self.pane_placement_at(pane_id, point);
+                    if let Some(ClientChromeDrag::PanePlace {
+                        target: current, ..
+                    }) = &mut self.chrome_drag
+                    {
+                        *current = target;
+                    }
+                    outcome.repaint = true;
+                    return;
+                }
                 Some(ClientChromeDrag::PaneSplit {
                     hit,
                     tab_id,
@@ -1260,6 +1312,35 @@ impl ClientShellState {
                 self.workspace_press = None;
                 self.tab_press = None;
                 match drag {
+                    ClientChromeDrag::PanePlace {
+                        pane_id,
+                        tab_id,
+                        target,
+                    } => {
+                        let valid_tab = target.is_some()
+                            && self
+                                .snapshot
+                                .as_deref()
+                                .and_then(|s| s.focused_tab_id.as_deref())
+                                == Some(tab_id.as_str());
+                        if let Some((target_pane_id, direction)) = valid_tab
+                            .then(|| self.pane_placement_at(&pane_id, point))
+                            .flatten()
+                        {
+                            self.push_endpoint_method(
+                                crate::api::schema::Method::LayoutPlacePane(
+                                    crate::api::schema::LayoutPlacePaneParams {
+                                        tab_id,
+                                        pane_id,
+                                        target_pane_id,
+                                        direction,
+                                    },
+                                ),
+                                outcome,
+                            );
+                        }
+                        outcome.repaint = true;
+                    }
                     ClientChromeDrag::Tab {
                         tab_id,
                         workspace_id,
@@ -2196,6 +2277,24 @@ impl ClientShellState {
                         self.push_pane_scroll_offset(hit.pane_id, offset, outcome);
                     }
                     return;
+                }
+                if self.pane_placement_enabled() && mouse.modifiers.is_empty() {
+                    let hit = self.hits.panes.iter().find(|hit| {
+                        hit.drag_handle()
+                            .is_some_and(|handle| super::contains(handle, point))
+                    });
+                    let tab = self
+                        .snapshot
+                        .as_deref()
+                        .and_then(|s| s.focused_tab_id.clone());
+                    if let (Some(hit), Some(tab_id)) = (hit, tab) {
+                        self.chrome_drag = Some(ClientChromeDrag::PanePlace {
+                            pane_id: hit.pane_id.clone(),
+                            tab_id,
+                            target: None,
+                        });
+                        return;
+                    }
                 }
                 let split_hit = self
                     .hits

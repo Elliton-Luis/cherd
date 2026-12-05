@@ -154,6 +154,13 @@ pub(super) struct PaneHit {
     pub(super) pixel_height: u32,
 }
 
+impl PaneHit {
+    pub(super) fn drag_handle(&self) -> Option<Rect> {
+        (self.rect.y < self.inner_rect.y && self.inner_rect.width >= 4)
+            .then(|| Rect::new(self.inner_rect.right() - 3, self.rect.y, 3, 1))
+    }
+}
+
 #[derive(Clone)]
 pub(super) struct PaneSplitHit {
     pub(super) direction: crate::protocol::PaneSurfaceSplitDirection,
@@ -187,6 +194,11 @@ pub(super) struct ClientTabPress {
 }
 
 pub(super) enum ClientChromeDrag {
+    PanePlace {
+        pane_id: String,
+        tab_id: String,
+        target: Option<(String, crate::api::schema::PaneDirection)>,
+    },
     SidebarWidth,
     SidebarSection,
     WorkspaceScrollbar {

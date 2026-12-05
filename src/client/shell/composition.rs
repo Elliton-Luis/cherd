@@ -344,6 +344,40 @@ impl ClientShellState {
             frame.cells[start..start + usize::from(bar.width)].to_vec()
         });
         blit_pane_surface(&mut frame, &surface.frame, layout.pane_surface);
+        if self.pane_placement_enabled() {
+            use crate::api::schema::PaneDirection;
+            let target = match &self.chrome_drag {
+                Some(ClientChromeDrag::PanePlace { target, .. }) => target.as_ref(),
+                _ => None,
+            };
+            let accent = crate::protocol::color_to_u32(self.config.palette.accent_foreground());
+            for hit in &self.hits.panes {
+                let Some(handle) = hit.drag_handle() else {
+                    continue;
+                };
+                let symbol = match target.filter(|(id, _)| id == &hit.pane_id) {
+                    Some((_, PaneDirection::Up)) => '↑',
+                    Some((_, PaneDirection::Down)) => '↓',
+                    Some((_, PaneDirection::Left)) => '←',
+                    Some((_, PaneDirection::Right)) => '→',
+                    None => '⠿',
+                };
+                let index =
+                    usize::from(handle.y) * usize::from(frame.width) + usize::from(handle.x);
+                if let Some(cells) = (handle.right() <= frame.width)
+                    .then(|| frame.cells.get_mut(index..index + 3))
+                    .flatten()
+                {
+                    for (cell, symbol) in cells.iter_mut().zip([' ', symbol, ' ']) {
+                        cell.symbol.clear();
+                        cell.symbol.push(symbol);
+                        cell.fg = accent;
+                        cell.hyperlink = None;
+                        cell.skip = false;
+                    }
+                }
+            }
+        }
         restore_mode_bar(&mut frame, mode_bar, mode_bar_cells.as_deref());
         let mut occlusion = crate::kitty_graphics::surface::Occlusion::default();
         let has_selection = self

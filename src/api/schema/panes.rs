@@ -187,6 +187,14 @@ pub struct LayoutSetSplitRatioParams {
     pub ratio: f32,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+pub struct LayoutPlacePaneParams {
+    pub tab_id: String,
+    pub pane_id: String,
+    pub target_pane_id: String,
+    pub direction: PaneDirection,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, schemars::JsonSchema)]
 pub struct LayoutDescription {
     pub workspace_id: String,

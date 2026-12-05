@@ -1,0 +1,95 @@
+---
+title: Bancada de código
+description: Edite em Vim, orquestre agentes e acompanhe custo e tokens dentro do Herdr.
+---
+
+## Abrir um projeto
+
+No clone deste fork, execute:
+
+```bash
+sh scripts/bancada/instalar.sh                    # uma vez por clone
+python3 scripts/bancada/iniciar.py /caminho/do/projeto
+```
+
+O perfil usa o Herdr disponível no `PATH` (testado com 0.9.5 no Linux), Vim com netrw, Git, Python 3.11+, Node/npm, SQLite e `less`. O instalador coloca GitGutter e Tokscale em `.local/bancada/`. O tema padrão é **ametista**, quase preto com um roxo discreto. Experimente `--tema oceano` ou `--tema brasa`. Cada combinação de pasta e tema abre uma sessão própria; repetir o comando volta ao trabalho anterior.
+
+## Do pedido à revisão
+
+`cherdr` sem argumentos volta ao último projeto, tema e versão do Herdr usados. `cherdr --local` seleciona o binário compilado do fork; `cherdr --instalado` seleciona o Herdr do `PATH`. Cada versão tem sessões próprias. Para sair e manter os processos rodando, use `Ctrl+b`, depois `q`. Depois de reiniciar o servidor, a bancada restaura o layout e o histórico recente dos terminais. OpenCode e AGY retomam a conversa exata de cada painel quando a integração oficial já informou seu ID. Para habilitar a integração do AGY: `target/debug/herdr integration install antigravity-cli`.
+
+1. No primeiro terminal, inicie sua IA, por exemplo `opencode`. Para os atalhos abaixo, **pressione `Ctrl+b`, solte e depois pressione a tecla indicada**.
+2. Use `f` para abrir o Vim à direita do agente, na raiz do projeto ou da worktree quando identificável. Fora de um projeto identificado, o Vim abre no diretório do painel. No explorador, `Enter` ou um duplo clique abre a pasta ou o arquivo. Use `-`, `Backspace` ou abra `../` para subir; `u` volta à pasta anterior. No arquivo, `i` edita, `Esc` volta ao modo normal e `:w` seguido de `Enter` salva. Em modo normal, `F2` abre o explorador no diretório do arquivo; outro `F2` retorna ao arquivo na mesma posição, com as edições não salvas intactas.
+3. Em arquivos rastreados, linhas novas ou alteradas ficam verdes, com `+` na margem. A comparação é com `HEAD`: inclui edições salvas, não salvas e arquivos já passados por `git add`. `F3` e `Shift+F3` saltam entre alterações; `]c` e `[c` fazem o mesmo no modo normal; `F4` esconde ou mostra as marcas. O limite visual é de 5.000 linhas alteradas por arquivo.
+4. O agente continua visível enquanto você edita. Use `Ctrl+b`, depois `-`, para abrir um terminal abaixo e rodar testes. Clique no painel desejado ou alterne com `Ctrl+b`, depois `Tab`.
+5. No painel do agente, a barra superior mostra o modelo em uso no OpenCode, o contexto ocupado e o custo registrado ou equivalente de API. Use `Ctrl+b`, depois `u` para abrir o relatório.
+
+No editor, linhas longas quebram visualmente na largura do painel, sem alterar o arquivo.
+
+No explorador, arquivos modificados ou novos pelo Git aparecem em verde, assim como pastas com alterações dentro. Pressione `Ctrl+L` para atualizar a lista após mudanças feitas por outro painel. Os emojis indicam o tipo de pasta pelo nome: 💻 `src`, 🧪 `tests`, 📚 `docs`, 🎨 `assets`, ⚙️ `config` e 📁 para as demais.
+
+## Custo, tokens e desempenho
+
+A barra atualiza a cada 10 segundos e identifica a conversa pelo ID que o agente informou ao Herdr. No OpenCode, **contexto** é o tamanho registrado para a última resposta, comparado à janela nominal do modelo. O acumulado da conversa pode ultrapassar essa janela porque o contexto é usado em várias chamadas.
+
+- **`Ctrl+b`, depois `u`:** números exatos por provedor e modelo, com entrada, saída, raciocínio e cache. O acumulado do OpenCode inclui subagentes. O relatório também mostra o histórico local dos últimos sete dias via Tokscale.
+- **`Ctrl+b`, depois `Shift+U`:** cota restante e horário de renovação nas contas compatíveis. A consulta é feita pela rede ao abrir o relatório.
+
+O equivalente de API usa preços do catálogo local e pode ser parcial. Se o OpenCode não informou cobrança, o relatório deixa isso explícito. A cota da assinatura é independente dessa estimativa. Pressione `q` para fechar o relatório.
+
+## Orquestrador e agentes
+
+`Ctrl+b`, depois `a` abre o seletor de agentes no painel direito:
+
+| Tecla | Abre |
+| --- | --- |
+| `o` | `opencode` normal, herdando o MCP `ai-memory` global |
+| `Shift+O` | `opencode --continue`: última conversa |
+| `b` | `opencode` com a configuração da bancada, que adiciona os subagentes e comandos |
+| `g` / `Shift+G` | `agy` / `agy --continue`: nova conversa ou retomada da última |
+| `c` | `claude` |
+| `x` | `codex` |
+| `t` | um terminal comum |
+
+A configuração `scripts/bancada/orquestrador/opencode.json` define:
+
+- `planejador`: lê o repositório e devolve plano, riscos e testes sem editar;
+- `revisor`: revisa diffs e aponta bugs, regressões e custo desnecessário;
+- `testador`: executa testes e resume falhas sem alterar produção;
+- `/revisar` e `/testar`: atalham a revisão e a validação.
+
+O MCP `ai-memory` continua vindo de `~/.config/opencode/opencode.json`; o arquivo da bancada só acrescenta agentes e comandos. As skills globais em `~/.agents/skills/` também são carregadas automaticamente pelo opencode. Para validar a configuração:
+
+```bash
+OPENCODE_CONFIG="$PWD/scripts/bancada/orquestrador/opencode.json" opencode debug config
+```
+
+## Ajustar o espaço
+
+Com o binário local do fork (`cargo build --locked` e `python3 scripts/bancada/iniciar.py --local /caminho/do/projeto`), arraste a alça `⠿` no topo de um painel e solte perto de uma borda de outro painel. A seta indica o lado do encaixe. Solte perto do topo ou da base para empilhar os painéis. O processo em cada painel continua rodando.
+
+| Depois de `Ctrl+b` | Ação |
+| --- | --- |
+| `v` | Dividir à direita ou embaixo conforme a proporção do painel |
+| `Shift+V` / `-` | Forçar divisão à direita / embaixo |
+| `i` | Dividir o painel atual em uma grade 2×2: o processo continua no alto à esquerda e três terminais são abertos |
+| `r`, depois setas | Redimensionar; `Esc` encerra o modo |
+| `z` | Ampliar só o painel atual ou voltar à divisão |
+| `m` | Recolher um painel para movê-lo sem fechar o processo |
+| `y` / `Shift+Y` / `Alt+Y` | Encaixar o painel recolhido junto ao foco na aba original: automático / embaixo / à direita |
+| `Shift+H/J/K/L` | Trocar de lugar com o painel vizinho |
+| `b` | Esconder ou mostrar a barra lateral |
+| `q` | Desconectar mantendo a sessão |
+| `?` | Consultar os atalhos |
+
+Sem prefixo, `Ctrl+'` divide à direita e `Ctrl+Esc` desconecta sem fechar a sessão. Se o terminal ou o sistema não distinguir essas combinações, use `Ctrl+b`, depois `Shift+V` ou `q`, respectivamente. `Esc` sozinho continua disponível no Vim.
+
+Arraste as divisórias com o mouse para ajustar a grade. Para mover um painel, recolha com `m`, clique no painel de destino e encaixe com `y`, `Shift+Y` ou `Alt+Y`. A divisão automática procura um formato próximo de 16:9 ou 9:16 e evita painéis estreitos ou baixos quando há espaço. Para deixar só o código, combine `z` com `b`. Para fechar o Vim, use `:q` (ou `:wq` para salvar e sair).
+
+## Temas e personalização
+
+`scripts/bancada/temas.toml` define as paletas base; `layout.toml`, a interface; `editor.vim`, o comportamento. Os três temas do Vim usam cores de sintaxe de alto contraste: funções azuis, tipos turquesa, palavras-chave roxas, strings amarelas, números laranja, comentários cinza e mudanças do Git verdes. O `iniciar.py` gera `.local/bancada/paleta_<tema>.vim` e o perfil usado pelo Herdr. `consumo.py` e `status.py` também funcionam como comandos no terminal. Valide o perfil com:
+
+```bash
+python3 scripts/bancada/iniciar.py --verificar
+```

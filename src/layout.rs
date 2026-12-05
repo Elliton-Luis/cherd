@@ -219,6 +219,35 @@ impl TileLayout {
         true
     }
 
+    /// Relocate a live pane within this tree without changing pane identities.
+    pub(crate) fn place_pane(
+        &mut self,
+        source: PaneId,
+        target: PaneId,
+        direction: Direction,
+        before: bool,
+    ) -> bool {
+        if source == target || !self.pane_ids().contains(&target) {
+            return false;
+        }
+        let (focus, previous) = (self.focus, self.prev_focus);
+        if !self.close_pane(source) {
+            return false;
+        }
+        // The distinct target remains in the same tree after removing source.
+        if let Some(node) = find_pane_mut(&mut self.root, target) {
+            let (first, second) = if before {
+                (source, target)
+            } else {
+                (target, source)
+            };
+            *node = split_node(first, direction, second, 0.5);
+        }
+        self.focus = focus;
+        self.prev_focus = previous;
+        true
+    }
+
     /// Close the focused pane, returning focus to the pane it came from when
     /// that pane is still open. Returns false if it's the last pane.
     pub fn close_focused(&mut self) -> bool {
@@ -889,7 +918,9 @@ mod tests {
                 let build = measure(|| {
                     black_box(build(count, balanced));
                 });
-                println!("bsp panes={count} balanced={balanced} splits_us={splits:.3} build_us={build:.3}");
+                println!(
+                    "bsp panes={count} balanced={balanced} splits_us={splits:.3} build_us={build:.3}"
+                );
             }
         }
     }
@@ -1006,6 +1037,22 @@ mod tests {
         assert_eq!(splits, vec![(Direction::Horizontal, 0.25)]);
         assert_eq!(pane_rect(&layout, root), Rect::new(0, 0, 25, 40));
         assert_eq!(pane_rect(&layout, moved), Rect::new(25, 0, 75, 40));
+    }
+
+    #[test]
+    fn placing_live_pane_above_neighbor_preserves_ids_and_focus() {
+        let (mut layout, left) = TileLayout::new();
+        let right = layout.split_focused(Direction::Horizontal);
+        assert!(!layout.place_pane(right, right, Direction::Vertical, true));
+        assert!(layout.place_pane(right, left, Direction::Vertical, true));
+        assert_eq!(layout.pane_ids(), vec![right, left]);
+        assert_eq!(layout.focused(), right);
+        assert_eq!(
+            layout.splits(Rect::new(0, 0, 100, 40))[0].direction,
+            Direction::Vertical
+        );
+        assert!(layout.close_focused());
+        assert_eq!(layout.focused(), left);
     }
 
     #[test]

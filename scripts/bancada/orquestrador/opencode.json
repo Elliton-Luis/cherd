@@ -1,0 +1,48 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "agent": {
+    "planejador": {
+      "description": "Planeja mudanças antes de editar código.",
+      "mode": "subagent",
+      "temperature": 0.1,
+      "tools": {
+        "write": false,
+        "edit": false,
+        "patch": false
+      },
+      "prompt": "Você é o planejador. Leia o repositório e devolva um plano curto com arquivos, riscos e testes. Não edite arquivos. Prefira mudanças pequenas, preserve a estrutura existente e aponte o que precisa ser validado."
+    },
+    "revisor": {
+      "description": "Revisa diffs procurando bugs e regressões.",
+      "mode": "subagent",
+      "temperature": 0.1,
+      "tools": {
+        "write": false,
+        "edit": false,
+        "patch": false
+      },
+      "prompt": "Você é o revisor. Analise o diff e o contexto ao redor. Procure bugs, regressões, perda de precisão, problemas de segurança e custo desnecessário. Não edite. Responda com achados objetivos, arquivo e linha, e só aprove quando o diff estiver correto."
+    },
+    "testador": {
+      "description": "Executa testes e resume falhas.",
+      "mode": "subagent",
+      "temperature": 0.1,
+      "permission": {
+        "edit": "deny"
+      },
+      "prompt": "Você é o testador. Execute os testes e verificações relevantes do projeto. Não altere código de produção. Se algo falhar, mostre o comando, a saída essencial e a causa provável. Se tudo passar, diga exatamente o que foi executado."
+    }
+  },
+  "command": {
+    "revisar": {
+      "description": "Revisa as mudanças atuais com o subagente revisor.",
+      "agent": "revisor",
+      "template": "Revise as mudanças atuais do repositório. Leia o diff, o contexto e os testes. Devolva achados ordenados por severidade, com arquivo e linha. Não edite arquivos."
+    },
+    "testar": {
+      "description": "Roda a validação relevante com o subagente testador.",
+      "agent": "testador",
+      "template": "Execute a validação relevante do projeto e resuma o resultado. Se houver falha, mostre o comando e a causa provável. Não altere código de produção."
+    }
+  }
+}
